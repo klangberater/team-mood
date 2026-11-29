@@ -110,6 +110,32 @@ worry it.) The list holds:
 GitHub is checked at start, every 5 minutes, after each turn (at most every 30 s), and on
 **↻ Refresh**.
 
+## Reviews on every push (GitHub)
+
+Besides check-ups on demand, the team can review each push. In Claude Code, run:
+
+```
+/team-mood setup-github
+```
+
+It writes two files into the project and tells you what's left:
+
+- `.github/workflows/team-mood.yml`: after every push to the default branch, each persona reviews
+  what changed (with the surrounding code), using this repository as a GitHub Action
+  (`uses: klangberater/team-mood@v0.3.0`).
+- `.team-mood/team.json`: the personas and their briefs, so the reviews on GitHub use the same
+  team as your sessions. Team Mood keeps it up to date when you change `.team-mood.json`.
+
+What's left for you: once, `claude setup-token` in a terminal and
+`gh secret set CLAUDE_CODE_OAUTH_TOKEN` with the token it prints, so the reviews run on your
+Claude plan; then commit and push the two files. (An `anthropic_api_key` input works too.)
+
+Each review runs Claude with read-only tools (reading files, `git diff`, `log` and `show`). Its
+answer is data: a short script, not the model, files each new problem as an issue labelled
+`team-mood:<persona>` and `severity:<level>`, with the plain explanation and the place in the
+code, and closes the persona's own issues that the push fixed, with a comment saying why. Those
+issues show on the persona's card like any other, in the persona's own words.
+
 ## Configure a project: `.team-mood.json`
 
 Put it at the repository root. Everything is optional, and personas merge with the defaults by

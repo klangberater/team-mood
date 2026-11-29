@@ -9,6 +9,7 @@ import {
   globToRegExp,
   protectedBy,
 } from '../hooks/guard'
+import { parseIssueBody, teamFile, workflowFile } from '../hooks/github'
 import { fixPrompt } from '../hooks/prompts'
 import {
   isOwnReport,
@@ -226,4 +227,29 @@ test("a reviewer's report to the session is recognised; people's own prompts nev
   expect(isOwnReport('task-notification', `<task-id>${own[0]}</task-id> completed`, own)).toBe(true)
   expect(isOwnReport('composer', report, own)).toBe(false)
   expect(isOwnReport('peer', '<agent-message from="someone-else">hi</agent-message>', own)).toBe(false)
+})
+
+test('batch reviews: the team file, the workflow, and the issues they file', async () => {
+  const team = JSON.parse(teamFile(DEFAULT_CONFIG))
+  expect(team.personas.map((p: { id: string }) => p.id)).toEqual(['security', 'qa', 'performance'])
+  expect(team.personas[0].focus).toContain('passwords')
+
+  const yml = workflowFile('trunk', '0.3.0')
+  expect(yml).toContain('branches: ["trunk"]')
+  expect(yml).toContain('klangberater/team-mood@v0.3.0')
+  expect(yml).toContain('secrets.CLAUDE_CODE_OAUTH_TOKEN')
+  expect(yml).toContain('issues: write')
+
+  const body =
+    '**In plain words:** Anyone can see other people\'s orders.\n\n**Where:** `src/orders.js:5`\n' +
+    '**How serious:** high\n'
+  expect(parseIssueBody(body)).toEqual({ plain: "Anyone can see other people's orders.", where: 'src/orders.js:5' })
+  expect(parseIssueBody('A hand-written issue.')).toEqual({})
+
+  const filed = { ...issue(7, 'Orders visible to everyone', ['team-mood:security', 'severity:high']), body }
+  const board = buildBoard({ config: DEFAULT_CONFIG, issues: [filed], checks: {}, findings: {}, baseline: null, lines: {}, now: 0 })
+  const security = board.cards.find(c => c.id === 'security')
+  expect(security?.items[0]?.plain).toBe("Anyone can see other people's orders.")
+  expect(security?.mood).toBe('worried')
+  expect(board.cards.find(c => c.id === 'qa')?.items).toHaveLength(0)
 })

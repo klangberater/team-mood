@@ -17,6 +17,8 @@ import {
   loadConfig,
   loadFindings,
   noteFix,
+  setupGithub,
+  syncTeamFile,
   persona,
   plainKey,
   pushState,
@@ -82,11 +84,12 @@ export const register: Register = (on, options) => {
     S.cwd = e.cwd
     await loadConfig($)
     await loadFindings($)
+    await syncTeamFile($)
     await loadBaseline($)
     await $.command.register({
       name: 'team-mood',
       description: 'Show how your team of personas feels about this app',
-      argumentHint: '[fix <issue> | review <persona>]',
+      argumentHint: '[fix <issue> | review <persona> | setup-github]',
     })
     wantEverything()
     $.clock.every(5_000, () => later($, () => tick($)))
@@ -118,6 +121,8 @@ export const register: Register = (on, options) => {
 
       return { text: `Asked Claude to fix ${label(hit.item)} for the ${p.name}.` }
     }
+
+    if (verb.toLowerCase() === 'setup-github') return { text: await setupGithub($) }
 
     if (verb.toLowerCase() === 'review' || verb.toLowerCase() === 'checkup') {
       const p = S.config.personas.find(

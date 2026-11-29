@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.3.0 — 2026-11-29
+
+- **Reviews on every push.** `/team-mood setup-github` writes a workflow that runs this
+  repository as a GitHub Action: after each push, every persona reviews what changed with
+  read-only tools, and a script files new problems as issues labelled `team-mood:<persona>` and
+  `severity:<level>`, and closes the ones the push fixed. `.team-mood/team.json` carries the
+  team to GitHub and is kept in step with `.team-mood.json`. Issues the reviews file show on the
+  card in the persona's own words.
+
 - **Personas review the code themselves.** **Get a check-up** / `/team-mood review <persona>`
   runs a read-only Claude agent with the persona's brief over the whole codebase; its findings
   (plain explanation, where, severity) are saved in `.team-mood/findings/` and count toward the

@@ -41,12 +41,14 @@ type World = {
   env?: Record<string, string>
   ran?: (readonly string[])[]
   spawned?: { prompt: string; subagentType: string }[]
+  /** Answers for other gh calls, by their first two arguments ("secret list"). */
+  gh?: Record<string, string>
 }
 
 function world(
   on: On,
   submitted: string[],
-  { placed = { isPlaced: true }, files = {}, env = {}, ran = [], spawned = [] }: World = {},
+  { placed = { isPlaced: true }, files = {}, env = {}, ran = [], spawned = [], gh = {} }: World = {},
 ) {
   on('agent.spawn', (_, e) => {
     // The kit hands the spawn over as the Agent tool's own input (`subagent_type`).
@@ -87,7 +89,12 @@ function world(
       value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
     })
     if (cmd === 'gh' && sub === 'issue') return ok(JSON.stringify(ISSUES))
+    if (cmd === 'gh' && sub === 'repo' && e.argv.includes('nameWithOwner,defaultBranchRef')) {
+      return ok(JSON.stringify({ nameWithOwner: 'o/r', defaultBranchRef: { name: 'main' } }))
+    }
     if (cmd === 'gh' && sub === 'repo') return ok('o/r\n')
+    const canned = gh[`${sub} ${e.argv[2]}`]
+    if (cmd === 'gh' && canned !== undefined) return ok(canned)
     if (cmd === 'git') return ok('', 1) // secret scan: nothing found
     if (cmd === 'tailscale') {
       return ok(JSON.stringify({ Self: { TailscaleIPs: ['100.64.0.7', 'fd7a::7'], DNSName: 'mac.tail.ts.net.' } }))
@@ -270,4 +277,17 @@ test("/team-mood review starts a read-only reviewer with the persona's brief", a
   expect(spawned[0]?.subagentType).toBe('Explore')
   expect(spawned[0]?.prompt).toContain('You are the Performance Engineer')
   expect(spawned[0]?.prompt).toContain('Read the code; change nothing.')
+})
+
+test('/team-mood setup-github writes the workflow and team file, and says what is left', async ($, on) => {
+  const files: Record<string, string> = {}
+  const clock = world(on, [], { placed: { isPlaced: false, reason: 'no-surface' }, files, gh: { 'secret list': '[]' } })
+  await $.session.start({ cwd: '/repo', surface: null, isInteractive: true })
+  await clock.advance(1000)
+
+  const done = await $.command.run({ command: 'team-mood', args: 'setup-github', ...RUN })
+  expect(files['/repo/.github/workflows/team-mood.yml']).toContain('uses: klangberater/team-mood@v')
+  expect(JSON.parse(files['/repo/.team-mood/team.json'] ?? '{}').personas).toHaveLength(3)
+  expect(done.text).toContain('claude setup-token')
+  expect(done.text).toContain('Commit and push the two files')
 })

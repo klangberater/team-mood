@@ -1,0 +1,46 @@
+name: Team Mood review
+description: Each persona in .team-mood/team.json reviews what a push changed and files what it finds as GitHub issues
+branding:
+  icon: users
+  color: purple
+
+inputs:
+  claude_code_oauth_token:
+    description: A Claude subscription token from `claude setup-token` (or use anthropic_api_key)
+    required: false
+  anthropic_api_key:
+    description: An Anthropic API key, instead of a subscription token
+    required: false
+  before:
+    description: The commit before the push (github.event.before); empty reviews the last commit
+    required: false
+    default: ''
+  github_token:
+    description: Token for filing and closing issues
+    required: false
+    default: ${{ github.token }}
+  claude_code_version:
+    description: The Claude Code version to review with
+    required: false
+    default: 2.1.328
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install Claude Code
+      shell: bash
+      run: npm install -g "@anthropic-ai/claude-code@${{ inputs.claude_code_version }}"
+
+    - name: Review the push
+      shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/ci/review.py"
+      env:
+        CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude_code_oauth_token }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic_api_key }}
+        GH_TOKEN: ${{ inputs.github_token }}
+        TEAM_MOOD_BEFORE: ${{ inputs.before }}
+        TEAM_MOOD_AFTER: ${{ github.sha }}

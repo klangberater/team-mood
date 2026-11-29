@@ -28,7 +28,7 @@ claude plugin validate .
 claude plugin test .
 ```
 
-CI runs both, plus a check of the page server, on every pull request against the Claude Code
+CI runs both, plus `python3 -m unittest ci/test_review.py` and a check of the page server, on every pull request against the Claude Code
 version pinned in `.github/workflows/ci.yml`. The mod API is early access and changes between
 releases: if a newer Claude Code breaks something, say which version in the issue.
 
@@ -45,6 +45,9 @@ Once Claude Code has loaded the mod from your checkout, it writes the API's type
 | `hooks/guard.ts` | What the anti-gaming guard protects (pure) |
 | `hooks/config.ts` | Default personas and how `.team-mood.json` merges over them |
 | `hooks/prompts.ts` | What **Fix this** and **Get a check-up** send Claude |
+| `hooks/review.ts` | A persona's own review: what its reviewer is asked, and how the answer becomes findings (pure) |
+| `hooks/github.ts` | The team file and workflow `/team-mood setup-github` writes, and the issues reviews file (pure) |
+| `action.yml`, `ci/review.py` | The GitHub Action behind reviews on every push; `ci/test_review.py` tests it |
 | `web/` | The live page and its standard-library Python server |
 | `tests/` | `logic.test.ts` for the pure parts, `pane.test.tsx` end to end |
 

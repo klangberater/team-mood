@@ -1,6 +1,6 @@
 {
   "name": "team-mood",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A team of personas (freely configurable) looks at your code from different perspectives.",
   "author": {
     "name": "klangberater"

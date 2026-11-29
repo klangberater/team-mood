@@ -33,6 +33,9 @@ jobs:
       - name: Check the example configs
         run: for f in examples/*.json; do python3 -m json.tool "$f" > /dev/null || exit 1; done
 
+      - name: Test the batch review script
+        run: python3 -m unittest ci/test_review.py
+
       - name: Check the page server
         run: |
           python3 -m py_compile web/serve.py

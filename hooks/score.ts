@@ -1,6 +1,7 @@
 import type { Board, CheckRun, Mood, MoodItem, PersonaCard, Trend } from '../types'
 
 import type { MatchRule, PersonaConfig, TeamMoodConfig } from './config'
+import { parseIssueBody } from './github'
 import { SEVERITY_WEIGHT } from './review'
 import type { Finding } from './review'
 
@@ -36,6 +37,8 @@ function passes(rule: MatchRule, issue: GhIssue): boolean {
 }
 
 export function belongsTo(persona: PersonaConfig, issue: GhIssue): boolean {
+  // What the persona's own batch reviews file on GitHub is always its own.
+  if (anyLabel([`team-mood:${persona.id}`], issue)) return true
   if (anyLabel(persona.labels ?? [], issue)) return true
   if (anyAuthor(persona.authors ?? [], issue)) return true
   if (anyPattern(persona.titlePatterns ?? [], issue.title)) return true
@@ -135,6 +138,7 @@ export function buildBoard(input: BoardInput): Board {
         url: issue.url,
         updatedAt: issue.updatedAt,
         weight: issueWeight(config, issue),
+        ...parseIssueBody(issue.body),
       }))
     for (const run of Object.values(checks)) {
       if (run.persona !== persona.id || run.state !== 'fail') continue

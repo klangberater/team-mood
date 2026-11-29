@@ -22,6 +22,7 @@ import {
 import type { ProtectRules } from './guard'
 import { explainFindings, writeStatusLine } from './plain'
 import type { Excerpt } from './plain'
+import { TEAM_FILE, teamFile, TOKEN_SECRET, WORKFLOW_FILE, workflowFile } from './github'
 import { fixPrompt, handleOf } from './prompts'
 import {
   findingsPath,
@@ -71,6 +72,8 @@ export const S = {
   dashFailures: 0,
   /** The agents this mod started (reviews and checks), whose reports to the session it drops. */
   ownAgents: new Set<string>(),
+  /** Whether the project has a team file, i.e. batch reviews on GitHub are set up. */
+  hasTeamFile: false,
   /** Each persona's findings file, as last read or written. */
   findings: {} as Record<string, FindingsFile>,
 }
@@ -137,7 +140,7 @@ async function rebuild($: EngineInterface): Promise<void> {
 
 async function fetchIssues($: EngineInterface): Promise<void> {
   try {
-    const fields = needsBodies(S.config) ? `${GH_FIELDS},body` : GH_FIELDS
+    const fields = needsBodies(S.config) || S.hasTeamFile ? `${GH_FIELDS},body` : GH_FIELDS
     const r = await $.process.run(
       ['gh', 'issue', 'list', '--state', 'open', '--limit', '300', '--json', fields],
       { cwd: S.cwd, timeoutMs: 30_000 },
@@ -221,7 +224,7 @@ export async function explain($: EngineInterface, id: string): Promise<void> {
   const todo: Excerpt[] = []
   const found: Record<string, string> = {}
   for (const item of card.items.slice(0, 8)) {
-    if (item.kind === 'finding') continue
+    if (item.plain !== undefined) continue
     const k = plainKey(item)
     if (known[k] !== undefined) continue
     const cached = cache[k]
@@ -289,6 +292,74 @@ export async function tick($: EngineInterface): Promise<void> {
   } finally {
     S.isTicking = false
   }
+}
+
+/**
+ * Keeps `.team-mood/team.json` in step with the config, once batch reviews are set up, so the
+ * reviews on GitHub use the same team as the sessions.
+ */
+export async function syncTeamFile($: EngineInterface): Promise<void> {
+  const path = `${S.cwd}/${TEAM_FILE}`
+  const current = await $.fs.read(path).catch(() => undefined)
+  S.hasTeamFile = current !== undefined
+  const wanted = teamFile(S.config)
+  if (current !== undefined && current !== wanted) await $.fs.write(path, wanted)
+}
+
+/**
+ * `/team-mood setup-github`: writes the team file and the workflow, makes the labels, and says
+ * what is left for the person (the token secret, and pushing the two files).
+ */
+export async function setupGithub($: EngineInterface): Promise<string> {
+  const repo = await $.process
+    .run(['gh', 'repo', 'view', '--json', 'nameWithOwner,defaultBranchRef'], { cwd: S.cwd })
+    .catch(() => undefined)
+  if (repo === undefined || repo.exitCode !== 0) {
+    return (
+      "This project isn't connected to a GitHub repository that `gh` can see. Install the " +
+      'GitHub CLI, run `gh auth login`, and push the project to GitHub first.'
+    )
+  }
+  const info = JSON.parse(repo.stdout) as { nameWithOwner: string; defaultBranchRef?: { name?: string } }
+  const branch = info.defaultBranchRef?.name ?? 'main'
+  const manifest = JSON.parse(
+    await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`).catch(() => '{}'),
+  ) as { version?: string }
+
+  await $.fs.write(`${S.cwd}/${TEAM_FILE}`, teamFile(S.config))
+  await $.fs.write(`${S.cwd}/${WORKFLOW_FILE}`, workflowFile(branch, manifest.version ?? '0.3.0'))
+  S.hasTeamFile = true
+  for (const p of S.config.personas) {
+    await $.process.run(
+      ['gh', 'label', 'create', `team-mood:${p.id}`, '--force', '--color', 'c4b5fd',
+        '--description', `Found by Team Mood's ${p.name}`],
+      { cwd: S.cwd },
+    )
+  }
+  const secrets = await $.process.run(['gh', 'secret', 'list', '--json', 'name'], { cwd: S.cwd })
+  const hasToken = secrets.exitCode === 0 && secrets.stdout.includes(`"${TOKEN_SECRET}"`)
+
+  const steps = [
+    `Wrote ${WORKFLOW_FILE} and ${TEAM_FILE} for ${info.nameWithOwner}: after every push to ` +
+      `${branch}, each persona reviews what changed and files what it finds as GitHub issues, ` +
+      'which show up on its card here.',
+    '',
+    'Left for you:',
+  ]
+  if (!hasToken) {
+    steps.push(
+      '1. Let the reviews use your Claude plan: in a terminal, run `claude setup-token`, then ' +
+        `\`gh secret set ${TOKEN_SECRET}\` and paste the token it printed.`,
+    )
+  } else {
+    steps.push(`1. The ${TOKEN_SECRET} secret is already set.`)
+  }
+  steps.push(
+    `2. Commit and push the two files (ask Claude: "commit and push the Team Mood files"). ` +
+      'The next push gets reviewed; `gh workflow run team-mood.yml` reviews the latest commit now.',
+  )
+
+  return steps.join('\n')
 }
 
 /** Reads every persona's findings file; a persona with none has no findings yet. */
