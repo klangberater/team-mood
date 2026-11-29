@@ -19,6 +19,14 @@ export function fixPrompt(p: PersonaConfig, item: MoodItem): string {
       `${ENDING} ${NO_GAMING}${cares}`
     )
   }
+  if (item.kind === 'finding') {
+    return (
+      `The ${p.name} found a problem while reviewing the code: "${item.title}" ` +
+      `(${item.where || 'location not given'}). ${item.plain ?? ''} ` +
+      `Fix the underlying problem. ${ENDING} Don't weaken, skip or switch off any check, test ` +
+      `or ignore list to make it go away: the ${p.name} will look at the code again afterwards.${cares}`
+    )
+  }
   if (item.command === 'secret scan') {
     return (
       `The ${p.name} is unhappy: the secret scan found what look like passwords or keys ` +
@@ -33,17 +41,6 @@ export function fixPrompt(p: PersonaConfig, item: MoodItem): string {
     `The ${p.name} is unhappy: the local check "${name}" fails. Run \`${item.command ?? ''}\` ` +
     `to see the problem and fix the underlying code. Its last output ended with:\n` +
     `${item.output ?? ''}\n\n${ENDING} ${NO_GAMING}${cares}`
-  )
-}
-
-/** What "Get a check-up" sends Claude: the persona's brief, over the whole codebase. */
-export function checkupPrompt(p: PersonaConfig): string {
-  return (
-    `Act as the ${p.name} on this project. What you look for: ${p.focus} ` +
-    'Review the whole codebase from that angle, not just recent changes. Tell me the most ' +
-    'important problems you find in plain, non-technical language, most serious first, with ' +
-    "what could go wrong for the people using the app. Don't change anything yet; ask me " +
-    'which ones to fix.'
   )
 }
 

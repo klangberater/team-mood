@@ -1,6 +1,8 @@
 import type { Board, CheckRun, Mood, MoodItem, PersonaCard, Trend } from '../types'
 
 import type { MatchRule, PersonaConfig, TeamMoodConfig } from './config'
+import { SEVERITY_WEIGHT } from './review'
+import type { Finding } from './review'
 
 /** An open issue as `gh issue list --json number,title,labels,author,url,updatedAt` gives it. */
 export type GhIssue = {
@@ -101,6 +103,8 @@ export type BoardInput = {
   config: TeamMoodConfig
   issues: GhIssue[]
   checks: Record<string, CheckRun>
+  /** Each persona's own findings, from its last review. */
+  findings: Record<string, Finding[]>
   baseline: Record<string, number> | null
   lines: Record<string, string>
   repo?: string
@@ -132,6 +136,17 @@ export function buildBoard(input: BoardInput): Board {
         command: run.command,
         output: run.output,
         updatedAt: String(run.ranAt),
+      })
+    }
+    for (const f of input.findings[persona.id] ?? []) {
+      items.push({
+        key: `finding:${persona.id}:${f.id}`,
+        kind: 'finding',
+        title: f.title,
+        weight: SEVERITY_WEIGHT[f.severity],
+        where: f.where,
+        plain: f.explanation,
+        updatedAt: f.foundAt,
       })
     }
     items.sort((a, b) => b.weight - a.weight)

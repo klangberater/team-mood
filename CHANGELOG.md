@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Personas review the code themselves.** **Get a check-up** / `/team-mood review <persona>`
+  runs a read-only Claude agent with the persona's brief over the whole codebase; its findings
+  (plain explanation, where, severity) are saved in `.team-mood/findings/` and count toward the
+  mood. After **Fix this** on a finding, the persona checks whether it is really gone.
+- `.team-mood/` is protected by the guard. New `"review"` settings: `agent`, `model`, `maxFindings`.
+
 ## 0.2.0 — 2026-11-29
 
 - **Live page for remote mode.** Sessions viewed from the desktop app or a phone draw no mod

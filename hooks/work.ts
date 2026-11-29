@@ -22,7 +22,17 @@ import {
 import type { ProtectRules } from './guard'
 import { explainFindings, writeStatusLine } from './plain'
 import type { Excerpt } from './plain'
-import { checkupPrompt, fixPrompt, handleOf } from './prompts'
+import { fixPrompt, handleOf } from './prompts'
+import {
+  findingsPath,
+  nextFindingsFile,
+  parseFindings,
+  parseVerdict,
+  resolveFinding,
+  reviewPrompt,
+  verifyPrompt,
+} from './review'
+import type { Finding, FindingsFile } from './review'
 import { buildBoard, FACES, needsBodies, signature } from './score'
 import type { GhIssue } from './score'
 
@@ -34,6 +44,8 @@ const baseline = atom({ plugin: 'team-mood', key: 'baseline' } as const, null)
 const lines = atom({ plugin: 'team-mood', key: 'lines' } as const, {})
 const plain = atom({ plugin: 'team-mood', key: 'plain' } as const, {})
 const alert = atom({ plugin: 'team-mood', key: 'alert' } as const, null)
+const reviews = atom({ plugin: 'team-mood', key: 'reviews' } as const, {})
+const fixes = atom({ plugin: 'team-mood', key: 'fixes' } as const, [])
 
 const GH_FIELDS = 'number,title,labels,author,url,updatedAt'
 const STORE_CACHE_LIMIT = 300
@@ -57,6 +69,8 @@ export const S = {
   isDashStarting: false,
   isDashReported: false,
   dashFailures: 0,
+  /** Each persona's findings file, as last read or written. */
+  findings: {} as Record<string, FindingsFile>,
 }
 
 export function persona(id: string): PersonaConfig | undefined {
@@ -105,6 +119,7 @@ async function rebuild($: EngineInterface): Promise<void> {
     config: S.config,
     issues: S.issues,
     checks: await read($, checks),
+    findings: Object.fromEntries(Object.entries(S.findings).map(([id, f]) => [id, f.findings])),
     baseline: await read($, baseline),
     lines: await read($, lines),
     repo: S.repo,
@@ -204,6 +219,7 @@ export async function explain($: EngineInterface, id: string): Promise<void> {
   const todo: Excerpt[] = []
   const found: Record<string, string> = {}
   for (const item of card.items.slice(0, 8)) {
+    if (item.kind === 'finding') continue
     const k = plainKey(item)
     if (known[k] !== undefined) continue
     const cached = cache[k]
@@ -271,6 +287,146 @@ export async function tick($: EngineInterface): Promise<void> {
   } finally {
     S.isTicking = false
   }
+}
+
+/** Reads every persona's findings file; a persona with none has no findings yet. */
+export async function loadFindings($: EngineInterface): Promise<void> {
+  const next: Record<string, FindingsFile> = {}
+  for (const p of S.config.personas) {
+    try {
+      const file = JSON.parse(await $.fs.read(findingsPath(S.cwd, p.id))) as FindingsFile
+      if (Array.isArray(file.findings)) next[p.id] = { ...file, resolved: file.resolved ?? [] }
+    } catch {
+      // no review yet
+    }
+  }
+  S.findings = next
+}
+
+async function saveFindings($: EngineInterface, id: string, file: FindingsFile): Promise<void> {
+  S.findings = { ...S.findings, [id]: file }
+  await $.fs.write(findingsPath(S.cwd, id), `${JSON.stringify(file, null, 2)}\n`)
+}
+
+async function headCommit($: EngineInterface): Promise<string | undefined> {
+  try {
+    const r = await $.process.run(['git', 'rev-parse', '--short', 'HEAD'], { cwd: S.cwd })
+    return r.exitCode === 0 ? r.stdout.trim() : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The personas reviewing right now. */
+export async function reviewing($: EngineInterface): Promise<Record<string, number>> {
+  const out: Record<string, number> = {}
+  for (const run of Object.values(await read($, reviews))) {
+    if (run.kind === 'review') out[run.persona] = run.startedAt
+  }
+
+  return out
+}
+
+/**
+ * Starts a persona's review of the code: a read-only agent in the background, given the
+ * persona's brief and its earlier findings. Its answer arrives at its `turn.complete`.
+ */
+export async function startReview(
+  $: EngineInterface,
+  id: string,
+): Promise<'started' | 'running' | 'unknown' | string> {
+  const p = persona(id)
+  if (p === undefined) return 'unknown'
+  if ((await reviewing($))[id] !== undefined) return 'running'
+  const { agent, model, maxFindings } = S.config.review
+  const spawned = await $.agent.spawn({
+    prompt: reviewPrompt(p, S.findings[id]?.findings ?? [], maxFindings),
+    description: `${p.name} reviews the code`,
+    subagentType: agent,
+    ...(model === undefined ? {} : { model }),
+  })
+  if (spawned.deny !== undefined) return spawned.deny
+  const agentId: unknown = spawned.agentId
+  if (typeof agentId !== 'string') return 'no agent was started'
+  const run = { kind: 'review' as const, persona: id, startedAt: await $.clock.now() }
+  await update($, reviews, all => ({ ...all, [agentId]: run }))
+  await pushState($)
+
+  return 'started'
+}
+
+/** A finding Claude was asked to fix: checked again once Claude's turn has ended. */
+export async function noteFix($: EngineInterface, item: MoodItem, personaId: string): Promise<void> {
+  if (item.kind !== 'finding') return
+  const findingId = item.key.split(':').slice(2).join(':')
+  const askedAt = await $.clock.now()
+  await update($, fixes, all => [...all, { persona: personaId, findingId, askedAt }])
+}
+
+/**
+ * After a turn of Claude's: start a check of each finding it was asked to fix before that
+ * turn began (a fix asked for during a turn is that turn's successor's to do).
+ */
+export async function checkFixes($: EngineInterface, turnStartedAt: number): Promise<void> {
+  const pending = (await read($, fixes)).filter(f => f.askedAt <= turnStartedAt)
+  if (pending.length === 0) return
+  await update($, fixes, all => all.filter(f => f.askedAt > turnStartedAt))
+  for (const { persona: id, findingId } of pending) {
+    const p = persona(id)
+    const finding = S.findings[id]?.findings.find(f => f.id === findingId)
+    if (p === undefined || finding === undefined) continue
+    const spawned = await $.agent.spawn({
+      prompt: verifyPrompt(p, finding),
+      description: `${p.name} checks a fix`,
+      subagentType: S.config.review.agent,
+      ...(S.config.review.model === undefined ? {} : { model: S.config.review.model }),
+    })
+    const agentId: unknown = spawned.deny === undefined ? spawned.agentId : undefined
+    if (typeof agentId !== 'string') continue
+    const run = { kind: 'verify' as const, persona: id, findingId, startedAt: await $.clock.now() }
+    await update($, reviews, all => ({ ...all, [agentId]: run }))
+  }
+}
+
+/** A review or a check has answered: its findings go to the project and onto the card. */
+export async function reviewDone($: EngineInterface, agentId: string, answer: string): Promise<void> {
+  const run = (await read($, reviews))[agentId]
+  if (run === undefined) return
+  await update($, reviews, all => Object.fromEntries(Object.entries(all).filter(([k]) => k !== agentId)))
+  const p = persona(run.persona)
+  if (p === undefined) return
+  const now = new Date(await $.clock.now()).toISOString()
+  const old = S.findings[run.persona]
+
+  if (run.kind === 'review') {
+    const stamp = (await $.clock.now()).toString(36)
+    const found = parseFindings(answer, old?.findings ?? [], now, i => `${run.persona}-${stamp}-${i}`)
+    if (found === undefined) {
+      $.ui.toast(`${p.emoji} ${p.name}: the review's answer couldn't be read, so nothing changed.`)
+      await pushState($)
+      return
+    }
+    await saveFindings($, run.persona, nextFindingsFile(old, run.persona, found, now, await headCommit($)))
+    $.ui.toast(`${p.emoji} ${p.name} finished reviewing: ${summary(found)}.`, { timeoutMs: 8000 })
+  } else if (old !== undefined && run.findingId !== undefined) {
+    const verdict = parseVerdict(answer)
+    const finding = old.findings.find(f => f.id === run.findingId)
+    if (verdict === undefined || finding === undefined) return
+    if (verdict.isFixed) await saveFindings($, run.persona, resolveFinding(old, run.findingId, now))
+    $.ui.toast(
+      `${p.emoji} ${p.name}: "${finding.title}" ${verdict.isFixed ? 'is fixed' : 'is still there'}. ${verdict.why}`,
+      { timeoutMs: 10000 },
+    )
+  }
+  await rebuild($)
+  await afterChange($)
+}
+
+function summary(found: Finding[]): string {
+  if (found.length === 0) return 'nothing to worry about'
+  const serious = found.filter(f => f.severity === 'critical' || f.severity === 'high').length
+
+  return `${found.length} problem${found.length === 1 ? '' : 's'}` + (serious > 0 ? `, ${serious} serious` : '')
 }
 
 const DASH_START_TRIES = 3
@@ -410,6 +566,7 @@ export async function pushState($: EngineInterface): Promise<void> {
     words,
     busy: await read($, busy),
     alert: await read($, alert),
+    reviewing: await reviewing($),
   })
   try {
     const r = await $.http.fetch(`${dash.base}/state`, {
@@ -445,14 +602,14 @@ async function takeActions($: EngineInterface): Promise<void> {
       continue
     }
     if (kind === 'checkup') {
-      const p = persona(target)
-      if (p !== undefined) later($, () => $.prompt.submit({ text: checkupPrompt(p), asUser: true }))
+      later($, () => startReview($, target))
       continue
     }
     const hit = cards.flatMap(c => c.items.map(item => ({ c, item }))).find(x => handleOf(x.item) === target)
     const p = hit ? persona(hit.c.id) : undefined
     if (hit !== undefined && p !== undefined) {
       const text = fixPrompt(p, hit.item)
+      await noteFix($, hit.item, p.id)
       later($, () => $.prompt.submit({ text, asUser: true }))
     }
   }

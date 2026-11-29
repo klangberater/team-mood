@@ -28,8 +28,10 @@ things improved since you last opened Claude.
 3. Their mood updates on its own once the fix is in (local checks within seconds; problems found
    by GitHub after the next automatic check, usually minutes).
 
-All happy? Press **Get a check-up** to have Claude look over the whole app from that persona's
-point of view. It tells you what it finds and asks before changing anything.
+Press **Get a check-up** and that persona reads through your whole app from their point of view.
+It takes a few minutes; what they find shows up on their card, explained in plain words, and
+nothing is changed. After you press **Fix this** on one of their findings, they look again once
+Claude is done, and the problem only leaves their card when it's really gone.
 
 Using Claude in remote mode (from the desktop app or your phone)? The team shows up as a page in
 the app's preview pane instead, with the same buttons.
@@ -37,7 +39,7 @@ the app's preview pane instead, with the same buttons.
 If you don't see the panel, type `/team-mood` and press Enter. Your terminal window may need to
 be wider. If the team still answers as text, the panel can't be shown where you are; the text
 lists the same problems, and you type the buttons instead: `/team-mood fix 42` to fix problem 42,
-`/team-mood checkup security` for a check-up.
+`/team-mood review security` for a check-up.
 
 ## The one rule: no cheating
 

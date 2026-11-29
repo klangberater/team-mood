@@ -40,13 +40,24 @@ type World = {
   files?: Record<string, string>
   env?: Record<string, string>
   ran?: (readonly string[])[]
+  spawned?: { prompt: string; subagentType: string }[]
 }
 
 function world(
   on: On,
   submitted: string[],
-  { placed = { isPlaced: true }, files = {}, env = {}, ran = [] }: World = {},
+  { placed = { isPlaced: true }, files = {}, env = {}, ran = [], spawned = [] }: World = {},
 ) {
+  on('agent.spawn', (_, e) => {
+    // The kit hands the spawn over as the Agent tool's own input (`subagent_type`).
+    const raw = e as unknown as Record<string, unknown>
+    spawned.push({ prompt: e.prompt, subagentType: String(raw.subagent_type ?? e.subagentType) })
+    return { model: 'test-model', agentId: `agent-${spawned.length}` }
+  })
+  on('fs.write', (_, e) => {
+    files[e.path] = e.text
+    return { value: undefined }
+  })
   const clock = mock.clock(on, { now: 1_000_000 })
   mock.store(on, { 'latest:/repo': { security: 0, qa: 2, performance: 0 } })
   on('command.register', () => ({ value: { command: 'team-mood' } }))
@@ -173,11 +184,9 @@ test('where no panel can be placed, /team-mood answers in text with typed action
 
   const fix = await $.command.run({ command: 'team-mood', args: 'fix #42', ...RUN })
   expect(fix.text).toBe('Asked Claude to fix issue #42 for the Security Engineer.')
-  const checkup = await $.command.run({ command: 'team-mood', args: 'checkup qa', ...RUN })
-  expect(checkup.text).toBe('Asked Claude for a QA Lead check-up.')
+  await $.command.run({ command: 'team-mood', args: 'review qa', ...RUN })
   await clock.advance(10)
   expect(submitted[0]).toContain('The Security Engineer is unhappy about issue #42')
-  expect(submitted[1]).toContain('Act as the QA Lead')
 
   const unknown = await $.command.run({ command: 'team-mood', args: 'fix 999', ...RUN })
   expect(unknown.text).toContain('Nothing on the team')
@@ -248,4 +257,17 @@ test('shared on Tailscale, the page listens there too and is given by its Tailsc
   expect(start.filter(a => a === '--host')).toHaveLength(2)
   const text = (await $.command.run({ command: 'team-mood', args: '', ...RUN })).text
   expect(text).toContain('http://mac.tail.ts.net:4873')
+})
+
+test("/team-mood review starts a read-only reviewer with the persona's brief", async ($, on) => {
+  const spawned: { prompt: string; subagentType: string }[] = []
+  const clock = world(on, [], { placed: { isPlaced: false, reason: 'no-surface' }, spawned })
+  await $.session.start({ cwd: '/repo', surface: null, isInteractive: true })
+  await clock.advance(1000)
+
+  await $.command.run({ command: 'team-mood', args: 'review performance', ...RUN })
+  expect(spawned).toHaveLength(1)
+  expect(spawned[0]?.subagentType).toBe('Explore')
+  expect(spawned[0]?.prompt).toContain('You are the Performance Engineer')
+  expect(spawned[0]?.prompt).toContain('Read the code; change nothing.')
 })

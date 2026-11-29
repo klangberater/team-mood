@@ -9,6 +9,8 @@ import {
   globToRegExp,
   protectedBy,
 } from '../hooks/guard'
+import { fixPrompt } from '../hooks/prompts'
+import { nextFindingsFile, parseFindings, parseVerdict, resolveFinding, reviewPrompt } from '../hooks/review'
 import { belongsTo, buildBoard, fallbackLine, moodFor } from '../hooks/score'
 import type { GhIssue } from '../hooks/score'
 
@@ -31,6 +33,7 @@ test('issues map to personas by label and by title, and weigh by severity', asyn
       issue(4, 'Unrelated docs typo', ['documentation']),
     ],
     checks: {},
+    findings: {},
     baseline: { security: 0, qa: 10, performance: 2 },
     lines: {},
     now: 0,
@@ -133,4 +136,74 @@ test('a match rule needs all its parts, so a combined report counts only where i
   expect(belongsTo(security!, audit)).toBe(false)
   expect(belongsTo(performance!, audit)).toBe(true)
   expect(belongsTo(performance!, { ...audit, body: undefined })).toBe(false)
+})
+
+test("a reviewer's answer becomes findings, keeping ids for problems seen before", async () => {
+  const before = [
+    {
+      id: 'perf-a',
+      title: 'Order list loads every order',
+      explanation: 'old',
+      where: 'src/orders.ts:12',
+      severity: 'high' as const,
+      foundAt: '2026-11-01T00:00:00Z',
+    },
+  ]
+  const answer =
+    'I read the order pages.\n```json\n{"findings": [' +
+    '{"id": "perf-a", "title": "Order list loads every order", "explanation": "Slower every week.", ' +
+    '"where": "src/orders.ts:12", "severity": "high"},' +
+    '{"title": "Photos are full size", "explanation": "Each cake photo is 8 MB.", ' +
+    '"where": "src/gallery.tsx:30", "severity": "nonsense"}]}\n```'
+  const found = parseFindings(answer, before, '2026-11-29T00:00:00Z', i => `new-${i}`)
+  expect(found?.map(f => f.id)).toEqual(['perf-a', 'new-1'])
+  expect(found?.[0]?.foundAt).toBe('2026-11-01T00:00:00Z')
+  expect(found?.[1]?.severity).toBe('medium')
+  expect(parseFindings('I could not finish.', before, 'x', i => String(i))).toBeUndefined()
+
+  const file = nextFindingsFile(
+    { persona: 'performance', reviewedAt: 'x', findings: [...before, { ...before[0]!, id: 'perf-b' }], resolved: [] },
+    'performance',
+    found ?? [],
+    '2026-11-29T00:00:00Z',
+    'abc123',
+  )
+  expect(file.findings).toHaveLength(2)
+  expect(file.resolved.map(f => f.id)).toEqual(['perf-b'])
+  expect(resolveFinding(file, 'perf-a', 'now').findings.map(f => f.id)).toEqual(['new-1'])
+})
+
+test('a check of a fix answers fixed or not; findings count on the card with their own words', async () => {
+  expect(parseVerdict('Looked again.\n{"fixed": true, "why": "Orders now load 50 at a time."}')).toEqual({
+    isFixed: true,
+    why: 'Orders now load 50 at a time.',
+  })
+  expect(parseVerdict('no idea')).toBeUndefined()
+
+  const board = buildBoard({
+    config: DEFAULT_CONFIG,
+    issues: [],
+    checks: {},
+    findings: {
+      performance: [
+        {
+          id: 'p1',
+          title: 'Photos are full size',
+          explanation: 'Each cake photo is 8 MB.',
+          where: 'src/gallery.tsx:30',
+          severity: 'high',
+          foundAt: 't',
+        },
+      ],
+    },
+    baseline: null,
+    lines: {},
+    now: 0,
+  })
+  const perf = board.cards.find(c => c.id === 'performance')
+  expect(perf?.mood).toBe('worried')
+  expect(perf?.items[0]?.plain).toBe('Each cake photo is 8 MB.')
+  const p = DEFAULT_CONFIG.personas[2]!
+  expect(fixPrompt(p, perf!.items[0]!)).toContain('src/gallery.tsx:30')
+  expect(reviewPrompt(p, [], 5)).toContain('at most 5 problems')
 })

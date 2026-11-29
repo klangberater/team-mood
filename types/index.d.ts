@@ -5,7 +5,7 @@ export type Trend = 'better' | 'worse' | 'same' | 'new'
 /** One thing a persona is unhappy about: an open issue or a failing local check. */
 export type MoodItem = {
   key: string
-  kind: 'issue' | 'check'
+  kind: 'issue' | 'check' | 'finding'
   title: string
   weight: number
   number?: number
@@ -15,6 +15,18 @@ export type MoodItem = {
   command?: string
   /** For a check: the tail of its output (secrets masked). */
   output?: string
+  /** For a persona's own finding: where in the code, e.g. src/api/login.ts:42. */
+  where?: string
+  /** For a persona's own finding: its plain-language explanation, written by the reviewer. */
+  plain?: string
+}
+
+/** A background agent the mod started: a persona's review, or a check of one finding after a fix. */
+export type ReviewRun = {
+  kind: 'review' | 'verify'
+  persona: string
+  findingId?: string
+  startedAt: number
 }
 
 export type PersonaCard = {
@@ -57,6 +69,10 @@ declare module 'claude-code' {
       plain: Record<string, string>
       /** The guard's reason while its question is up. */
       alert: string | null
+      /** Background reviews running now, by the agent's id. */
+      reviews: Record<string, ReviewRun>
+      /** Findings Claude was asked to fix, to check once its turn ends: persona and finding id. */
+      fixes: { persona: string; findingId: string; askedAt: number }[]
     }
   }
 }

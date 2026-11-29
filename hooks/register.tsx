@@ -3,19 +3,26 @@ import type { Register } from 'claude-code'
 
 import type { Mood, MoodItem, PersonaCard, Trend } from '../types'
 
-import { checkupPrompt, fixPrompt, handleOf } from './prompts'
+import type { PersonaConfig } from './config'
+import { fixPrompt, handleOf } from './prompts'
 import { FACES } from './score'
 import {
+  checkFixes,
   dashboardUrl,
   explain,
   guardReason,
   later,
   loadBaseline,
   loadConfig,
+  loadFindings,
+  noteFix,
   persona,
   plainKey,
   pushState,
+  reviewDone,
+  reviewing,
   S,
+  startReview,
   tick,
   wantEverything,
 } from './work'
@@ -73,11 +80,12 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     S.cwd = e.cwd
     await loadConfig($)
+    await loadFindings($)
     await loadBaseline($)
     await $.command.register({
       name: 'team-mood',
       description: 'Show how your team of personas feels about this app',
-      argumentHint: '[fix <issue> | checkup <persona>]',
+      argumentHint: '[fix <issue> | review <persona>]',
     })
     wantEverything()
     $.clock.every(5_000, () => later($, () => tick($)))
@@ -103,12 +111,14 @@ export const register: Register = (on, options) => {
       if (hit === undefined || p === undefined) {
         return { text: `Nothing on the team's list is called "${target}". ${HELP}` }
       }
-      later($, () => $.prompt.submit({ text: fixPrompt(p, hit.item), asUser: true }))
+      const text = fixPrompt(p, hit.item)
+      await noteFix($, hit.item, p.id)
+      later($, () => $.prompt.submit({ text, asUser: true }))
 
       return { text: `Asked Claude to fix ${label(hit.item)} for the ${p.name}.` }
     }
 
-    if (verb.toLowerCase() === 'checkup') {
+    if (verb.toLowerCase() === 'review' || verb.toLowerCase() === 'checkup') {
       const p = S.config.personas.find(
         one => one.id.toLowerCase() === target || one.name.toLowerCase().includes(target),
       )
@@ -116,9 +126,13 @@ export const register: Register = (on, options) => {
         const ids = S.config.personas.map(one => one.id).join(', ')
         return { text: `Which persona? One of: ${ids}. ${HELP}` }
       }
-      later($, () => $.prompt.submit({ text: checkupPrompt(p), asUser: true }))
+      const started = await startReview($, p.id)
+      const said: Record<string, string> = {
+        started: `The ${p.name} is reviewing the code. Their findings appear on the card in a few minutes.`,
+        running: `The ${p.name} is already reviewing the code.`,
+      }
 
-      return { text: `Asked Claude for a ${p.name} check-up.` }
+      return { text: said[started] ?? `The ${p.name} couldn't start a review: ${started}` }
     }
 
     const opened = await $.ui.open({ id: PANE, title: TITLE, rows: ROWS, focus: true })
@@ -136,7 +150,7 @@ export const register: Register = (on, options) => {
     const blocks = cards.map(c => {
       const trend = TREND[c.trend] ? ` (${TREND[c.trend]})` : ''
       const items = c.items.slice(0, 5).map(item => {
-        const said = words[plainKey(item)] ?? item.title
+        const said = item.plain ?? words[plainKey(item)] ?? item.title
         return `\n  • ${said}\n    → /team-mood fix ${handleOf(item)}`
       })
       const more = c.items.length > 5 ? `\n  …and ${c.items.length - 5} more.` : ''
@@ -155,8 +169,16 @@ export const register: Register = (on, options) => {
     return { text: `${blocks.join('\n\n')}\n\n${page}` }
   })
 
-  on('turn.complete', ($, e, next) => {
-    S.wantRefresh = true
+  // A reviewer's answer is its turn's end; Claude's own turn ending is when its fixes get checked.
+  on('turn.complete', async ($, e, next) => {
+    const { agentId } = e
+    if (agentId !== undefined) {
+      later($, () => reviewDone($, agentId, e.answer))
+    } else {
+      S.wantRefresh = true
+      const startedAt = (await $.clock.now()) - e.durationMs
+      later($, () => checkFixes($, startedAt))
+    }
 
     return next(e)
   })
@@ -207,6 +229,7 @@ export const register: Register = (on, options) => {
     const isBusy = await read($, busy)
     const words = await read($, plain)
     const warning = await read($, alert)
+    const busyReviewing = await reviewing($)
 
     if (b === null) return <Text dimColor>Asking the team how they feel…</Text>
 
@@ -218,6 +241,14 @@ export const register: Register = (on, options) => {
     const send = (text: string, what: string) => () => {
       later($, () => $.prompt.submit({ text, asUser: true }))
       $.ui.toast(`Sent to Claude: ${what}`)
+    }
+    const fix = (p: PersonaConfig, item: MoodItem) => async () => {
+      await noteFix($, item, p.id)
+      send(fixPrompt(p, item), `fix ${item.number !== undefined ? `#${item.number}` : item.title}`)()
+    }
+    const review = (p: PersonaConfig) => () => {
+      later($, () => startReview($, p.id))
+      $.ui.toast(`${p.emoji} The ${p.name} is reviewing the code. Findings in a few minutes.`)
     }
     const refreshNow = () => {
       wantEverything()
@@ -246,17 +277,18 @@ export const register: Register = (on, options) => {
             {trend ? <Text dimColor> · {trend}</Text> : ''}
           </Text>
           <Text>{c.status}</Text>
+          {busyReviewing[c.id] !== undefined && (
+            <Text dimColor>
+              🔍 Reviewing the code… (started {ago(Date.now() - (busyReviewing[c.id] ?? 0))})
+            </Text>
+          )}
           {c.items.length > 0 && (
             <Button key={`open-${c.id}`} plain onPress={toggle(c.id)}>
               {isOpen ? '▾ Hide details' : `▸ What's wrong? (${c.items.length})`}
             </Button>
           )}
-          {p !== undefined && c.items.length === 0 && (
-            <Button
-              key={`checkup-${c.id}`}
-              plain
-              onPress={send(checkupPrompt(p), `${c.name} check-up`)}
-            >
+          {p !== undefined && c.items.length === 0 && busyReviewing[c.id] === undefined && (
+            <Button key={`checkup-${c.id}`} plain onPress={review(p)}>
               ▸ Get a check-up
             </Button>
           )}
@@ -269,18 +301,17 @@ export const register: Register = (on, options) => {
                     {item.title}
                   </Text>
                   <Text dimColor>
-                    {words[plainKey(item)] ??
+                    {item.plain ??
+                      words[plainKey(item)] ??
                       (S.config.plainLanguage ? 'Putting this into plain words…' : '')}
                   </Text>
+                  {item.where ? <Text dimColor>📍 {item.where}</Text> : null}
                   <Box flexDirection="row" gap={1}>
                     <Button
                       key={`fix-${item.key}`}
                       label="Fix this"
                       variant="primary"
-                      onPress={send(
-                        fixPrompt(p, item),
-                        `fix ${item.number !== undefined ? `#${item.number}` : item.title}`,
-                      )}
+                      onPress={fix(p, item)}
                     />
                     {item.url !== undefined && (
                       <Link key={`link-${item.key}`} href={item.url} label="Open on GitHub" />
@@ -291,13 +322,11 @@ export const register: Register = (on, options) => {
               {c.items.length > shown.length && (
                 <Text dimColor>…and {c.items.length - shown.length} more.</Text>
               )}
-              <Button
-                key={`checkup-${c.id}`}
-                plain
-                onPress={send(checkupPrompt(p), `${c.name} check-up`)}
-              >
-                ▸ Ask for a full check-up
-              </Button>
+              {busyReviewing[c.id] === undefined && (
+                <Button key={`checkup-${c.id}`} plain onPress={review(p)}>
+                  ▸ Ask for a full check-up
+                </Button>
+              )}
             </Box>
           )}
         </Box>

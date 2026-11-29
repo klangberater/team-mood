@@ -53,6 +53,14 @@ export type DashboardConfig = {
   port: number
 }
 
+export type ReviewConfig = {
+  /** The agent type a persona's review runs as; it must be read-only. */
+  agent: string
+  /** The model it runs on; the agent type's own when left out. */
+  model?: string
+  maxFindings: number
+}
+
 export type TeamMoodConfig = {
   refreshMinutes: number
   /** Ask a small model to rewrite findings in plain language. Off: fixed sentences. */
@@ -63,6 +71,7 @@ export type TeamMoodConfig = {
   personas: PersonaConfig[]
   checks: { enabled: boolean; debounceSeconds: number; exclude: string[] }
   dashboard: DashboardConfig
+  review: ReviewConfig
   protect: {
     paths: string[]
     extraPaths: string[]
@@ -166,8 +175,9 @@ export const DEFAULT_PROTECTED = [
   '.circleci/**',
   'azure-pipelines.yml',
   'bitbucket-pipelines.yml',
-  // This mod's own config
+  // This mod's own config, and the findings its personas keep
   '.team-mood.json',
+  '.team-mood/**',
   // Ignore files of checkers
   '.eslintignore',
   '.prettierignore',
@@ -226,6 +236,7 @@ export const DEFAULT_CONFIG: TeamMoodConfig = {
     ],
   },
   dashboard: { enabled: true, port: 4873 },
+  review: { agent: 'Explore', maxFindings: 8 },
   protect: {
     paths: DEFAULT_PROTECTED,
     extraPaths: [],
@@ -251,6 +262,7 @@ export function mergeConfig(raw: unknown): TeamMoodConfig {
   const checks = isObject(raw.checks) ? raw.checks : {}
   const protect = isObject(raw.protect) ? raw.protect : {}
   const dashboard = isObject(raw.dashboard) ? raw.dashboard : {}
+  const review = isObject(raw.review) ? raw.review : {}
 
   return {
     refreshMinutes: num(raw.refreshMinutes, base.refreshMinutes, 1),
@@ -276,6 +288,11 @@ export function mergeConfig(raw: unknown): TeamMoodConfig {
     dashboard: {
       enabled: bool(dashboard.enabled, base.dashboard.enabled),
       port: num(dashboard.port, base.dashboard.port, 0),
+    },
+    review: {
+      agent: typeof review.agent === 'string' ? review.agent : base.review.agent,
+      ...(typeof review.model === 'string' ? { model: review.model } : {}),
+      maxFindings: num(review.maxFindings, base.review.maxFindings, 1),
     },
     protect: {
       paths: strings(protect.paths) ?? base.protect.paths,

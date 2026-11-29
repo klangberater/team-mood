@@ -75,19 +75,29 @@ words, with typed commands for the buttons:
 
 - `/team-mood fix 42` (an issue number, or a check's name like `secret-scan`) does what
   **Fix this** does;
-- `/team-mood checkup security` does what **Get a check-up** does.
+- `/team-mood review security` does what **Get a check-up** does.
 
 ## How moods are worked out
 
-1. **GitHub issues.** Every open issue is matched to personas by **label**, **title pattern** or
+1. **The persona's own reviews.** **Get a check-up** (or `/team-mood review security`) starts a
+   read-only Claude agent in the background with that persona's brief. It reads the whole
+   codebase from that angle, re-checks the problems it reported before, and reports up to 8 (most
+   serious first), each in plain words with where in the code it is and how serious
+   (critical 10, high 6, medium 3, low 1). They're saved in `.team-mood/findings/<persona>.json`,
+   which is meant to be committed, so everyone on the project sees the same team; the guard asks
+   before Claude edits it. **Fix this** on a finding asks Claude to fix it; when Claude's turn
+   ends, a short check by the same persona decides whether the problem is really gone, and only
+   then does it leave the card. Reviews run on the person's Claude plan, as any agent does; the
+   agent type and model are set under `"review"` in `.team-mood.json`.
+2. **GitHub issues.** Every open issue is matched to personas by **label**, **title pattern** or
    **author** (one issue can count for several). Each issue weighs by its highest severity label
    (`critical`/`P0` 10, `high`/`P1`/`priority` 6, `medium`/`P2` 3, `low`/`P3` 1), or 2 without
    one. The sum is the persona's score: 0 is happy, under 4 okay, under 10 worried, 10+ alarmed.
-2. **Local checks.** After Claude changes files, and once the edits settle (3 s), each persona's
+3. **Local checks.** After Claude changes files, and once the edits settle (3 s), each persona's
    checks run over the **whole project**. A failing check adds its weight (default 4). The
    built-in `builtin:secrets` check looks for leaked keys and tokens with `git grep`, and never
    shows the secret itself, only where it is.
-3. **Plain language.** A small model (`haiku`) rewrites findings into one sentence per persona
+4. **Plain language.** A small model (`haiku`) rewrites findings into one sentence per persona
    and a short explanation per issue, in the persona's voice. Results are cached. Set
    `"plainLanguage": false` to use fixed sentences and send nothing to a model.
 

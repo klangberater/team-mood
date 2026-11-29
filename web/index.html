@@ -50,6 +50,7 @@
   .item-title { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
   .item-text { font-size: 14px; }
   .item-text.pending { color: var(--muted); font-style: italic; }
+  .reviewing { color: var(--muted); font-size: 14px; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   a { color: var(--accent); font-size: 14px; }
   .error { background: var(--card); border: 1px solid var(--worried); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; }
@@ -114,7 +115,9 @@
         body: JSON.stringify({ kind, target }),
       })
       if (!r.ok) throw new Error(String(r.status))
-      toast(kind === 'refresh' ? 'Asking the team again…' : `Sent to Claude: ${what}. It starts as soon as it's free.`)
+      toast(kind === 'refresh' ? 'Asking the team again…'
+        : kind === 'checkup' ? `${what}: the review takes a few minutes, findings appear on the card.`
+        : `Sent to Claude: ${what}. It starts as soon as it's free.`)
     } catch {
       toast('Claude Code is not reachable. Is the session still open?')
     }
@@ -139,6 +142,8 @@
             trend ? el('span', { class: 'trend', text: ` · ${trend}` }) : null))),
       el('div', { class: 'status', text: c.status }),
     )
+    const since = (current.reviewing || {})[c.id]
+    if (since) node.append(el('div', { class: 'reviewing', text: `🔍 Reviewing the code… (started ${ago(Date.now() - since)})` }))
     if (c.items.length > 0) {
       node.append(el('button', {
         class: 'link', type: 'button', 'aria-expanded': String(isOpen),
@@ -149,10 +154,10 @@
     if (isOpen) {
       const list = el('div', { class: 'items' })
       for (const item of c.items.slice(0, 8)) {
-        const said = current.words[item.wordKey]
+        const said = item.plain || current.words[item.wordKey]
         list.append(el('div', { class: 'item' },
           el('div', { class: 'item-text' + (said ? '' : ' pending'), text: said || 'Putting this into plain words…' }),
-          el('div', { class: 'item-title', text: (item.number ? `#${item.number} ` : '') + item.title }),
+          el('div', { class: 'item-title', text: (item.number ? `#${item.number} ` : '') + item.title + (item.where ? ` · ${item.where}` : '') }),
           el('div', { class: 'row' },
             el('button', {
               class: 'primary', type: 'button', text: 'Fix this',
@@ -163,7 +168,7 @@
       if (c.items.length > 8) list.append(el('div', { class: 'empty', text: `…and ${c.items.length - 8} more.` }))
       node.append(list)
     }
-    node.append(el('button', {
+    if (!since) node.append(el('button', {
       class: 'link', type: 'button', text: c.items.length ? '▸ Ask for a full check-up' : '▸ Get a check-up',
       onclick: () => act('checkup', c.id, `${c.name} check-up`),
     }))
