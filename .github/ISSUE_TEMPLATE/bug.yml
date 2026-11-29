@@ -1,0 +1,37 @@
+name: Something is wrong
+description: A mood, a message, the panel, the page or the guard doesn't do what it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Plain words are fine. A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: claude-version
+    attributes:
+      label: Claude Code version
+      description: Run `claude --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where were you using it?
+      options:
+        - Terminal
+        - Desktop app
+        - Desktop app, remote mode
+        - Phone, remote mode
+        - VS Code
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Your .team-mood.json, if you have one
+      description: Remove anything private first.
+      render: json

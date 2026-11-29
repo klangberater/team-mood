@@ -1,0 +1,19 @@
+{
+  "personas": [
+    {
+      "id": "security",
+      "checks": [
+        { "name": "Secret scan", "run": "builtin:secrets", "weight": 6 },
+        { "name": "Security lint", "run": "bandit -q -r . -x ./tests,./.venv -ll", "weight": 4, "timeoutSeconds": 120 }
+      ]
+    },
+    {
+      "id": "qa",
+      "checks": [
+        { "name": "Lint", "run": "ruff check --quiet .", "weight": 3 },
+        { "name": "Tests", "run": "python3 -m pytest -q -x", "weight": 4, "timeoutSeconds": 300 }
+      ]
+    }
+  ],
+  "checks": { "exclude": ["tests/**", ".venv/**", "**/fixtures/**", "*.lock"] }
+}

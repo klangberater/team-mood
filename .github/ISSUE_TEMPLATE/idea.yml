@@ -1,0 +1,11 @@
+name: An idea
+description: A new persona, a better wording, an example config for your stack
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Who is it for, and what would they see?
+    validations:
+      required: true

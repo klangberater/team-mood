@@ -1,6 +1,6 @@
 {
   "name": "team-mood",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A panel of personas (Security, QA, Performance) whose moods show how healthy your app is, in plain language.",
   "author": {
     "name": "klangberater"

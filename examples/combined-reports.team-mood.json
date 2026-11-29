@@ -1,0 +1,29 @@
+{
+  "personas": [
+    {
+      "id": "security",
+      "labels": ["security"],
+      "titlePatterns": ["^security\\b", "\\bCVE-\\d"],
+      "match": [
+        { "titlePatterns": ["Nightly Audit"], "bodyPatterns": ["Category:\\*\\* security"] }
+      ]
+    },
+    {
+      "id": "performance",
+      "labels": [],
+      "titlePatterns": [],
+      "match": [
+        { "labels": ["performance"], "notLabels": ["weekly-report"] },
+        { "labels": ["weekly-report"], "bodyPatterns": ["\\*\\*Confirmed regressions?[^*]*\\*\\*(?!\\s*(none|no |n/a))"] },
+        { "titlePatterns": ["Nightly Audit"], "bodyPatterns": ["Category:\\*\\* (database|memory|performance)"] }
+      ]
+    },
+    {
+      "id": "qa",
+      "authors": ["app/sentry"],
+      "match": [
+        { "titlePatterns": ["Nightly Audit"], "bodyPatterns": ["Category:\\*\\* (correctness|code-quality)"] }
+      ]
+    }
+  ]
+}

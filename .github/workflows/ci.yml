@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      # The mod API is early access: bump this together with the "Tested with" line in README.md.
+      CLAUDE_CODE_VERSION: 2.1.328
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Claude Code
+        run: npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+
+      - name: Validate the mod
+        run: claude plugin validate .
+
+      - name: Run the tests
+        run: claude plugin test .
+
+      - name: Check the example configs
+        run: for f in examples/*.json; do python3 -m json.tool "$f" > /dev/null || exit 1; done
+
+      - name: Check the page server
+        run: |
+          python3 -m py_compile web/serve.py
+          info="$(mktemp -d)/server.json"
+          python3 web/serve.py --port 0 --info "$info" --idle 10 &
+          for _ in $(seq 20); do [ -s "$info" ] && break; sleep 0.25; done
+          port=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['port'])" "$info")
+          curl -fsS "http://127.0.0.1:$port/" | grep -q '<title>Team Mood</title>'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$port/action")" = 403

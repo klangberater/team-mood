@@ -11,6 +11,16 @@ whole codebase (every open issue, and checks over the whole project), not just t
 
 For the people you install it for, see [PERSONAS.md](PERSONAS.md).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/page-dark.png">
+  <img alt="The Team Mood page: a worried Security Engineer explaining two problems in plain words with Fix this buttons, an okay QA Lead and a happy Performance Engineer" src="docs/page-light.png">
+</picture>
+
+[![CI](https://github.com/klangberater/team-mood/actions/workflows/ci.yml/badge.svg)](https://github.com/klangberater/team-mood/actions/workflows/ci.yml)
+Tested with Claude Code **2.1.328**. Team Mood is a mod built on Claude Code's function hooks,
+which are early access: a newer Claude Code may change what it needs. Please open an issue
+with your `claude --version` if something breaks.
+
 ## Install
 
 At the prompt of a Claude Code terminal session:
@@ -84,7 +94,10 @@ GitHub is checked at start, every 5 minutes, after each turn (at most every 30 s
 ## Configure a project: `.team-mood.json`
 
 Put it at the repository root. Everything is optional, and personas merge with the defaults by
-`id`:
+`id`. Ready-made starting points are in [`examples/`](examples): local checks for
+[Node](examples/node.team-mood.json) and [Python](examples/python.team-mood.json) projects, and
+[combined reports](examples/combined-reports.team-mood.json) split between personas. A full
+example:
 
 ```json
 {
@@ -173,16 +186,10 @@ Limits: whoever is at the keyboard approves (on a friend's machine, that is your
 person is asked, but in a narrow terminal the question covers the panel, so the reason shown in
 the panel is not visible until it is answered.
 
-## Develop
+## Contribute
 
-```
-claude --plugin-dir ./team-mood     # load from this folder; saving a file reloads it
-claude plugin validate ./team-mood
-claude plugin test ./team-mood      # tests/*.test.ts(x)
-```
-
-`hooks/register.tsx` holds the hooks and the panel, `hooks/work.ts` the GitHub/check/model
-work, `hooks/guard.ts` and `hooks/score.ts` pure rules, `hooks/config.ts` the defaults.
+See [CONTRIBUTING.md](CONTRIBUTING.md): how to run the mod from a checkout, the tests, and where
+things are. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

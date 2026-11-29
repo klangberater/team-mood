@@ -86,9 +86,11 @@ export async function loadConfig($: EngineInterface): Promise<void> {
     if (!isMissing) $.ui.toast(`Team Mood: ${CONFIG_FILE} could not be read, using defaults.`)
   }
   S.config = mergeConfig(raw)
+  // The mod's own files are guarded too, unless the project open is the mod itself.
+  const isWorkingOnMod = relativeTo($.plugin.root, S.cwd) !== undefined || S.cwd === $.plugin.root
   S.rules = compileRules(
     [...S.config.protect.paths, ...S.config.protect.extraPaths],
-    [$.plugin.root],
+    isWorkingOnMod ? [] : [$.plugin.root],
   )
 }
 
