@@ -6,6 +6,8 @@
   runs a read-only Claude agent with the persona's brief over the whole codebase; its findings
   (plain explanation, where, severity) are saved in `.team-mood/findings/` and count toward the
   mood. After **Fix this** on a finding, the persona checks whether it is really gone.
+- **Moods follow the most serious item, not the sum:** one critical item alarms a persona, one
+  high or three medium items worry it. `thresholds` is now `{ "severalMedium": 3 }`.
 - `.team-mood/` is protected by the guard. New `"review"` settings: `agent`, `model`, `maxFindings`.
 
 ## 0.2.0 — 2026-11-29

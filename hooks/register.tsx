@@ -5,6 +5,7 @@ import type { Mood, MoodItem, PersonaCard, Trend } from '../types'
 
 import type { PersonaConfig } from './config'
 import { fixPrompt, handleOf } from './prompts'
+import { isOwnReport } from './review'
 import { FACES } from './score'
 import {
   checkFixes,
@@ -168,6 +169,14 @@ export const register: Register = (on, options) => {
 
     return { text: `${blocks.join('\n\n')}\n\n${page}` }
   })
+
+  // A finished reviewer's report would start a turn of Claude's about it; its findings are
+  // already on the card, so it never reaches the conversation.
+  on('prompt.submit', ($, e, next) =>
+    isOwnReport(e.origin.kind, e.text, S.ownAgents)
+      ? { drop: 'Team Mood: a review finished; its findings are on the card.' }
+      : next(e),
+  ).catch(($, e, next) => next(e))
 
   // A reviewer's answer is its turn's end; Claude's own turn ending is when its fixes get checked.
   on('turn.complete', async ($, e, next) => {

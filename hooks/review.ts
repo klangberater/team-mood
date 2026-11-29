@@ -179,3 +179,15 @@ export function resolveFinding(file: FindingsFile, id: string, now: string): Fin
     resolved: [{ ...hit, resolvedAt: now }, ...file.resolved].slice(0, 50),
   }
 }
+
+/**
+ * Whether a prompt that reached the main conversation is one of this mod's reviewers reporting
+ * back: the engine hands a finished agent's answer to the session, which would start a turn
+ * about it. The answer is already on the card, so it is dropped. Only prompts no person typed.
+ */
+export function isOwnReport(originKind: string, text: string, ownAgentIds: Iterable<string>): boolean {
+  if (originKind === 'composer' || originKind === 'plugin') return false
+  for (const id of ownAgentIds) if (id.length >= 6 && text.includes(id)) return true
+
+  return false
+}

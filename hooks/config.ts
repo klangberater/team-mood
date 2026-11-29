@@ -44,7 +44,11 @@ export type PersonaConfig = {
   enabled?: boolean
 }
 
-export type Thresholds = { worried: number; alarmed: number }
+/**
+ * When the mood darkens. One critical item (weight 10+) alarms a persona; one high item
+ * (6+) or `severalMedium` medium ones (2+) worry it; anything else on its list leaves it okay.
+ */
+export type Thresholds = { severalMedium: number }
 
 export type DashboardConfig = {
   /** A local web page of the team, for sessions with no panel (remote mode). */
@@ -219,7 +223,7 @@ export const DEFAULT_CONFIG: TeamMoodConfig = {
   plainLanguage: true,
   model: 'haiku',
   severity: { labels: SEVERITY, default: 2 },
-  thresholds: { worried: 4, alarmed: 10 },
+  thresholds: { severalMedium: 3 },
   personas: DEFAULT_PERSONAS,
   checks: {
     enabled: true,
@@ -276,8 +280,11 @@ export function mergeConfig(raw: unknown): TeamMoodConfig {
       default: num(severity.default, base.severity.default, 0),
     },
     thresholds: {
-      worried: num(isObject(raw.thresholds) ? raw.thresholds.worried : undefined, 4, 0),
-      alarmed: num(isObject(raw.thresholds) ? raw.thresholds.alarmed : undefined, 10, 0),
+      severalMedium: num(
+        isObject(raw.thresholds) ? raw.thresholds.severalMedium : undefined,
+        base.thresholds.severalMedium,
+        1,
+      ),
     },
     personas,
     checks: {

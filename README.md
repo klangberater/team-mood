@@ -79,6 +79,12 @@ words, with typed commands for the buttons:
 
 ## How moods are worked out
 
+A persona's mood comes from the most serious things on its list, not how many there are: one
+**critical** item (weight 10 or more) makes it 😱 alarmed; one **high** item (6+) or three
+**medium** ones (2+) make it 😟 worried; anything else on its list leaves it 😐 okay; an empty
+list makes it 😊 happy. (`"thresholds": { "severalMedium": 3 }` sets how many medium items
+worry it.) The list holds:
+
 1. **The persona's own reviews.** **Get a check-up** (or `/team-mood review security`) starts a
    read-only Claude agent in the background with that persona's brief. It reads the whole
    codebase from that angle, re-checks the problems it reported before, and reports up to 8 (most
@@ -92,7 +98,7 @@ words, with typed commands for the buttons:
 2. **GitHub issues.** Every open issue is matched to personas by **label**, **title pattern** or
    **author** (one issue can count for several). Each issue weighs by its highest severity label
    (`critical`/`P0` 10, `high`/`P1`/`priority` 6, `medium`/`P2` 3, `low`/`P3` 1), or 2 without
-   one. The sum is the persona's score: 0 is happy, under 4 okay, under 10 worried, 10+ alarmed.
+   one.
 3. **Local checks.** After Claude changes files, and once the edits settle (3 s), each persona's
    checks run over the **whole project**. A failing check adds its weight (default 4). The
    built-in `builtin:secrets` check looks for leaked keys and tokens with `git grep`, and never
@@ -117,7 +123,7 @@ example:
   "refreshMinutes": 5,
   "plainLanguage": true,
   "severity": { "labels": { "priority": 6 }, "default": 2 },
-  "thresholds": { "worried": 4, "alarmed": 10 },
+  "thresholds": { "severalMedium": 3 },
   "personas": [
     {
       "id": "security",

@@ -10,7 +10,14 @@ import {
   protectedBy,
 } from '../hooks/guard'
 import { fixPrompt } from '../hooks/prompts'
-import { nextFindingsFile, parseFindings, parseVerdict, resolveFinding, reviewPrompt } from '../hooks/review'
+import {
+  isOwnReport,
+  nextFindingsFile,
+  parseFindings,
+  parseVerdict,
+  resolveFinding,
+  reviewPrompt,
+} from '../hooks/review'
 import { belongsTo, buildBoard, fallbackLine, moodFor } from '../hooks/score'
 import type { GhIssue } from '../hooks/score'
 
@@ -50,10 +57,14 @@ test('issues map to personas by label and by title, and weigh by severity', asyn
 
 test('moods follow the thresholds and lines read naturally', async () => {
   const p = DEFAULT_CONFIG.personas[0]!
-  expect(moodFor(0, p, DEFAULT_CONFIG)).toBe('happy')
-  expect(moodFor(2, p, DEFAULT_CONFIG)).toBe('neutral')
-  expect(moodFor(4, p, DEFAULT_CONFIG)).toBe('worried')
-  expect(moodFor(12, p, DEFAULT_CONFIG)).toBe('alarmed')
+  expect(moodFor([], p, DEFAULT_CONFIG)).toBe('happy')
+  expect(moodFor([2, 2], p, DEFAULT_CONFIG)).toBe('neutral')
+  expect(moodFor([2, 2, 3], p, DEFAULT_CONFIG)).toBe('worried')
+  expect(moodFor([6], p, DEFAULT_CONFIG)).toBe('worried')
+  expect(moodFor([10], p, DEFAULT_CONFIG)).toBe('alarmed')
+  // A full review's eight findings, one high: worried, not an emergency.
+  expect(moodFor([6, 3, 3, 3, 3, 1, 1, 1], p, DEFAULT_CONFIG)).toBe('worried')
+  expect(moodFor([1, 1, 1, 1, 1], p, DEFAULT_CONFIG)).toBe('neutral')
   expect(fallbackLine(p, 'worried', 3)).toBe(
     "Three ways someone could get in where they shouldn't. I'm worried.",
   )
@@ -206,4 +217,13 @@ test('a check of a fix answers fixed or not; findings count on the card with the
   const p = DEFAULT_CONFIG.personas[2]!
   expect(fixPrompt(p, perf!.items[0]!)).toContain('src/gallery.tsx:30')
   expect(reviewPrompt(p, [], 5)).toContain('at most 5 problems')
+})
+
+test("a reviewer's report to the session is recognised; people's own prompts never are", async () => {
+  const own = ['a3e9c94e837c36efe']
+  const report = '<agent-message from="a3e9c94e837c36efe">The Performance Engineer found…</agent-message>'
+  expect(isOwnReport('peer', report, own)).toBe(true)
+  expect(isOwnReport('task-notification', `<task-id>${own[0]}</task-id> completed`, own)).toBe(true)
+  expect(isOwnReport('composer', report, own)).toBe(false)
+  expect(isOwnReport('peer', '<agent-message from="someone-else">hi</agent-message>', own)).toBe(false)
 })

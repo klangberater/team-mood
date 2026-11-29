@@ -69,6 +69,8 @@ export const S = {
   isDashStarting: false,
   isDashReported: false,
   dashFailures: 0,
+  /** The agents this mod started (reviews and checks), whose reports to the session it drops. */
+  ownAgents: new Set<string>(),
   /** Each persona's findings file, as last read or written. */
   findings: {} as Record<string, FindingsFile>,
 }
@@ -348,6 +350,7 @@ export async function startReview(
   if (spawned.deny !== undefined) return spawned.deny
   const agentId: unknown = spawned.agentId
   if (typeof agentId !== 'string') return 'no agent was started'
+  S.ownAgents.add(agentId)
   const run = { kind: 'review' as const, persona: id, startedAt: await $.clock.now() }
   await update($, reviews, all => ({ ...all, [agentId]: run }))
   await pushState($)
@@ -383,6 +386,7 @@ export async function checkFixes($: EngineInterface, turnStartedAt: number): Pro
     })
     const agentId: unknown = spawned.deny === undefined ? spawned.agentId : undefined
     if (typeof agentId !== 'string') continue
+    S.ownAgents.add(agentId)
     const run = { kind: 'verify' as const, persona: id, findingId, startedAt: await $.clock.now() }
     await update($, reviews, all => ({ ...all, [agentId]: run }))
   }

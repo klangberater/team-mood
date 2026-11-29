@@ -57,11 +57,21 @@ export function issueWeight(config: TeamMoodConfig, issue: GhIssue): number {
   return weights.length > 0 ? Math.max(...weights) : config.severity.default
 }
 
-export function moodFor(score: number, persona: PersonaConfig, config: TeamMoodConfig): Mood {
-  const t = { ...config.thresholds, ...persona.thresholds }
-  if (score <= 0) return 'happy'
-  if (score >= t.alarmed) return 'alarmed'
-  if (score >= t.worried) return 'worried'
+/** How serious an item is, by its weight: the same bands for issues, checks and findings. */
+const CRITICAL = 10
+const HIGH = 6
+const MEDIUM = 2
+
+/**
+ * A persona's mood from the most serious things on its list, not their sum: eight small
+ * findings are not an emergency, one critical one is.
+ */
+export function moodFor(weights: number[], persona: PersonaConfig, config: TeamMoodConfig): Mood {
+  const { severalMedium } = { ...config.thresholds, ...persona.thresholds }
+  if (weights.length === 0) return 'happy'
+  if (weights.some(w => w >= CRITICAL)) return 'alarmed'
+  if (weights.some(w => w >= HIGH)) return 'worried'
+  if (weights.filter(w => w >= MEDIUM).length >= severalMedium) return 'worried'
 
   return 'neutral'
 }
@@ -151,7 +161,11 @@ export function buildBoard(input: BoardInput): Board {
     }
     items.sort((a, b) => b.weight - a.weight)
     const score = items.reduce((sum, i) => sum + i.weight, 0)
-    const mood = moodFor(score, persona, config)
+    const mood = moodFor(
+      items.map(i => i.weight),
+      persona,
+      config,
+    )
     const base = { mood, items }
     const written = lines[`${persona.id}|${signature(base)}`]
 
