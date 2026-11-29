@@ -1,6 +1,6 @@
 {
   "name": "team-mood",
-  "description": "Team Mood: personas whose moods show how healthy your app is.",
+  "description": "A team of personas (freely configurable) looks at your code from different perspectives.",
   "owner": {
     "name": "klangberater"
   },

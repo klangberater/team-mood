@@ -76,7 +76,7 @@ export const register: Register = (on, options) => {
     await loadBaseline($)
     await $.command.register({
       name: 'team-mood',
-      description: 'Show how the Security, QA and Performance personas feel about this app',
+      description: 'Show how your team of personas feels about this app',
       argumentHint: '[fix <issue> | checkup <persona>]',
     })
     wantEverything()

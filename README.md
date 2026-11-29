@@ -1,8 +1,11 @@
 # Team Mood
 
-A Claude Code mod that turns your CI findings into a small team of personas sitting beside the
-chat: a **Security Engineer** 🛡️, a **QA Lead** 🧪 and a **Performance Engineer** ⚡. Each shows a
-mood (😊 happy, 😐 okay, 😟 worried, 😱 alarmed), one plain-language sentence about the app, and
+A team of personas (freely configurable) looks at your code from different perspectives.
+
+Team Mood is a Claude Code mod that puts that team beside the chat. It starts with a
+**Security Engineer** 🛡️, a **QA Lead** 🧪 and a **Performance Engineer** ⚡; you can change them,
+drop them or add your own, each with its own brief of what it looks for. Each shows a mood
+(😊 happy, 😐 okay, 😟 worried, 😱 alarmed), one plain-language sentence about the app, and
 whether things got better or worse since the last session. Click a persona to see what's wrong in
 everyday words, then press **Fix this** to hand the problem to Claude.
 
